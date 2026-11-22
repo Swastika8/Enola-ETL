@@ -1,0 +1,73 @@
+/* The data workspace uses Streamlit's native, keyboard-accessible controls. */
+[data-testid="stMainBlockContainer"] {
+    max-width: 80rem;
+    padding: 1.75rem 3rem 3.5rem;
+}
+.enola-hero {
+    padding: 2rem 2.35rem 2.2rem;
+    border-radius: 1.15rem;
+    background: radial-gradient(ellipse at 95% 10%, #426951 0, transparent 60%), #173a2d;
+    color: #f6f7ee;
+    box-shadow: 0 14px 40px #173a2d1f;
+}
+.enola-wordmark {
+    display: flex;
+    gap: .7rem;
+    align-items: center;
+    color: #e9f1e5;
+    font-weight: 750;
+    letter-spacing: .12em;
+    font-size: .85rem;
+}
+.enola-mark {
+    width: 1.85rem;
+    height: 1.85rem;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid #a9c1a6;
+    border-radius: .45rem;
+    color: #f2f7eb;
+    font: 650 1.05rem Georgia, serif;
+    letter-spacing: 0;
+}
+.enola-hero h1 {
+    color: inherit;
+    font-family: Georgia, serif;
+    font-size: clamp(2.35rem, 4.6vw, 3.4rem);
+    font-weight: 400;
+    letter-spacing: -.045em;
+    line-height: 1.05;
+    margin: .85rem 0 .3rem;
+    padding: 0;
+}
+.enola-hero p {
+    color: #dce8dc;
+    font-size: .97rem;
+    margin: 0;
+}
+[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stContainer"] {
+    --enola-surface: #fdfdf9;
+}
+[data-testid="stVerticalBlock"][style*="border"],
+[data-testid="stVerticalBlockBorderWrapper"][style*="border"] {
+    background-color: var(--enola-surface);
+}
+.st-key-destination, .st-key-source-panel, .st-key-review-panel, .st-key-history-panel {
+    background: #fdfdf9;
+    border-radius: .9rem;
+}
+[data-baseweb="tab-list"] { gap: 1.45rem; }
+[data-baseweb="tab-list"] button { font-weight: 650; padding-inline: .35rem; }
+[data-testid="stMetric"] {
+    background: #eef2e9;
+    border-radius: .7rem;
+    padding: .65rem .85rem;
+}
+[data-testid="stMetricValue"] { font-variant-numeric: tabular-nums; }
+[data-testid="stHeading"] h2, [data-testid="stHeading"] h3 { letter-spacing: -.025em; }
+@media (max-width: 720px) {
+    [data-testid="stMainBlockContainer"] { padding-inline: 1rem; }
+    .enola-hero { padding: 1.35rem; }
+    [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: 16rem; }
+}

@@ -1,6 +1,21 @@
 [theme]
-primaryColor = "#3D4A3E"
-backgroundColor = "#F4F1EA"
-secondaryBackgroundColor = "#E6DFD3"
-textColor = "#2B2621"
+base = "light"
+primaryColor = "#285B43"
+backgroundColor = "#F4F5EF"
+secondaryBackgroundColor = "#E8EFE4"
+textColor = "#203229"
+borderColor = "#D5DED2"
+dataframeHeaderBackgroundColor = "#E8EFE4"
+showWidgetBorder = true
+baseRadius = "0.65rem"
 font = "sans serif"
+
+[server]
+address = "127.0.0.1"
+maxUploadSize = 10
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

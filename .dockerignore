@@ -1,0 +1,11 @@
+*
+!requirements.txt
+!app.py
+!etl.py
+!imports.py
+!sources.py
+!validation.py
+!workspace.css
+!.streamlit/
+.streamlit/*
+!.streamlit/config.toml
