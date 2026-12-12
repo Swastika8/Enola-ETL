@@ -13,6 +13,8 @@ import sqlalchemy as sa
 import streamlit as st
 
 from etl import DRIVERS, MigrationError, destination_url
+from generate_sample_data import sample_workbook
+from hosting import auth_mode, hosted_destination, oidc_roles
 from imports import Actor, ImportStore, prepare_draft
 from sources import SourceError, read_source, worksheet_names
 from validation import mapped_data, report_csv
@@ -34,30 +36,25 @@ def _hero():
 
 
 def _actor(mode: str) -> Actor:
-    auth = os.environ.get("ENOLA_AUTH_MODE", "local" if mode == "local" else "oidc")
+    auth = auth_mode(mode)
     if auth == "local":
         username = getpass.getuser()
         return Actor(f"local/{username}", frozenset({"operator", "reviewer"}), local=True, name=username)
-    if auth != "oidc":
-        raise MigrationError("Set ENOLA_AUTH_MODE to local or oidc.")
-    try:
-        role_config = st.secrets["enola_roles"]
-        st.secrets["auth"]
-    except (KeyError, FileNotFoundError):
-        raise MigrationError("Configure OIDC and ENOLA role assignments before opening this workspace.") from None
+    role_config = oidc_roles(st.secrets)
     if not st.user.get("is_logged_in", False):
         if st.button("Sign in", type="primary"):
             st.login()
         st.stop()
     subject = st.user.get("sub")
-    assigned = role_config.get(subject, ()) if isinstance(subject, str) else ()
-    if isinstance(assigned, str):
-        assigned = [assigned]
-    roles = frozenset(assigned) & {"operator", "reviewer"}
-    if not subject or len(subject) > 255 or not roles:
+    roles = role_config.get(subject) if isinstance(subject, str) else None
+    if not roles:
+        st.info("Your account is signed in. Ask the workspace administrator to assign you a role.")
+        if isinstance(subject, str) and 0 < len(subject) <= 255:
+            st.caption("Account subject for role assignment")
+            st.code(subject, language=None, wrap_lines=True)
         if st.button("Sign out"):
             st.logout()
-        raise MigrationError("Ask the workspace administrator to assign you an ENOLA role.")
+        st.stop()
     name = st.user.get("name", "")
     return Actor(subject, roles, name=name[:255] if isinstance(name, str) else "")
 
@@ -68,7 +65,8 @@ def _local_destination() -> tuple[sa.URL, str]:
     table = table_field.text_input("Target table", "inventory").strip()
     driver = DRIVERS[db_type]
     if db_type == "SQLite":
-        path = st.text_input("SQLite database file", "enola_studio.db").strip()
+        default_path = os.environ.get("ENOLA_SQLITE_PATH", "enola_studio.db")
+        path = st.text_input("SQLite database file", default_path).strip()
         return destination_url(sa.URL.create(driver, database=path)), table
 
     host_field, port_field = st.columns([3, 1])
@@ -87,14 +85,7 @@ def _configured_destination(mode: str) -> tuple[sa.URL, str, bool]:
         with st.expander("Connection settings", expanded="store" not in st.session_state):
             url, table = _local_destination()
         return url, table, True
-    value = os.environ.get("ENOLA_DATABASE_URL", "")
-    table = os.environ.get("ENOLA_TARGET_TABLE", "").strip()
-    if not value or not table:
-        raise MigrationError("Configure ENOLA_DATABASE_URL and ENOLA_TARGET_TABLE to enable imports.")
-    try:
-        return destination_url(value), table, os.environ.get("ENOLA_ALLOW_SCHEMA_CHANGES") == "1"
-    except (sa.exc.ArgumentError, ValueError):
-        raise MigrationError("Check the SQLAlchemy database URL in the server configuration.") from None
+    return hosted_destination()
 
 
 def _connect(mode: str, actor: Actor):
@@ -137,6 +128,10 @@ def _source_preview():
     if uploaded is None:
         st.session_state.pop("source_workbook", None)
         st.session_state.pop("source_preview", None)
+        st.download_button(
+            "Download sample workbook", sample_workbook, "inventory.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore",
+        )
         return None
 
     content = uploaded.getvalue()
@@ -346,11 +341,19 @@ def _approvals(store, actor):
 def _history(store, actor):
     with st.container(border=True, key="history-panel"):
         st.subheader("Import history")
-        page = st.number_input("History page", min_value=1, step=1, value=1, key="history_page")
-        jobs = store.history(actor, page=page)
+        filter_column, page_column = st.columns(2)
+        status = filter_column.selectbox(
+            "Status", [None, *STATUS_LABELS], format_func=lambda value: STATUS_LABELS.get(value, "All statuses"),
+        )
+        page = page_column.number_input("History page", min_value=1, step=1, value=1, key=f"history_page_{status}")
+        jobs = store.history(actor, status=status, page=page)
         if not jobs:
-            st.caption("Submitted imports and completed receipts will appear here.")
+            st.caption("No imports match this page and status.")
             return
+        st.download_button(
+            "Download audit CSV", lambda: store.audit_csv(actor, status), "enola-audit.csv", "text/csv",
+            on_click="ignore", help="Exports all visible imports that match the selected status.",
+        )
         summary = pd.DataFrame({
             "Source": job["filename"], "Status": STATUS_LABELS[job["status"]],
             "Rows": job["row_count"], "Inserted": job["inserted"], "Updated": job["updated"],

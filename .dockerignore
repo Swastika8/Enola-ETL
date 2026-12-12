@@ -2,6 +2,8 @@
 !requirements.txt
 !app.py
 !etl.py
+!generate_sample_data.py
+!hosting.py
 !imports.py
 !sources.py
 !validation.py

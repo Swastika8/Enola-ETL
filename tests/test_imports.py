@@ -1,7 +1,9 @@
+import csv
 import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
 from pathlib import Path
 from uuid import uuid4
 
@@ -158,6 +160,27 @@ class ImportsTests(unittest.TestCase):
 
     def test_json_nulls_are_distinct_during_append_and_upsert(self):
         assert_json_nulls(self, self.url, self.engine)
+
+    def test_audit_export_filters_status_and_respects_operator_scope(self):
+        input_rows = pd.DataFrame({"sku": ["001"]})
+        draft = prepare_draft(self.url, "inventory", input_rows, {}, ("sku",), "=inventory.xlsx", None, "one")
+        approve(self.store, draft)
+        completed = self.store.run(OPERATOR, draft)
+        coworker = Actor("operator-2", OPERATOR.roles)
+        pending = self.store.submit(coworker, draft_for(self.url, "inventory", pd.DataFrame({"sku": ["002"]})))
+
+        def records(actor, status=None):
+            content = self.store.audit_csv(actor, status=status).decode("utf-8-sig")
+            return list(csv.DictReader(StringIO(content)))
+
+        own_export = records(OPERATOR)
+        self.assertEqual([row["Import ID"] for row in own_export], [completed["id"]])
+        self.assertEqual(own_export[0]["Source"], "'=inventory.xlsx")
+        self.assertEqual(own_export[0]["Executed by"], OPERATOR.subject)
+        self.assertEqual(own_export[0]["Destination"], "inventory")
+        self.assertEqual([row["Import ID"] for row in records(REVIEWER, "pending")], [pending["id"]])
+        self.assertEqual(self.store.history(OPERATOR, status="pending"), [])
+        self.assertEqual(self.store.history(REVIEWER, status="pending")[0]["id"], pending["id"])
 
 
 class ServerUpsertTests(unittest.TestCase):

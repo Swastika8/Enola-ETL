@@ -1,0 +1,10 @@
+ENOLA for Windows x64
+
+1. Extract the entire ZIP to a folder you can write to.
+2. Double-click ENOLA.exe. The migration workspace opens in your default browser.
+3. Test the default SQLite connection. Try examples\inventory.xlsx to follow the import, approval, and history flow.
+4. To stop the local server, right-click the ENOLA icon in the Windows notification area and choose Exit ENOLA.
+
+The data folder contains your default SQLite database and the startup log. Keep that folder when moving or updating ENOLA. You can double-click ENOLA.exe again to reopen the browser while it runs.
+
+The ZIP includes Python and the app's dependencies. SQLite runs locally. PostgreSQL and MySQL connections use a database server you can reach from this computer.

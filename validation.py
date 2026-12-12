@@ -140,7 +140,12 @@ def report_csv(issues: tuple[RowIssue, ...]) -> bytes:
     writer.writeheader()
     for issue in issues:
         record = asdict(issue)
-        if issue.column.lstrip().startswith(("=", "+", "-", "@")):
-            record["column"] = "'" + issue.column
+        record["column"] = safe_csv_cell(issue.column)
         writer.writerow(record)
     return output.getvalue().encode("utf-8-sig")
+
+
+def safe_csv_cell(value):
+    if isinstance(value, str) and (value.startswith(("\t", "\r", "\n")) or value.lstrip().startswith(("=", "+", "-", "@"))):
+        return "'" + value
+    return value

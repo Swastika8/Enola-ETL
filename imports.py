@@ -1,10 +1,12 @@
 """Persist mappings, approvals, and import receipts in the destination database."""
 
+import csv
 import hashlib
 import json
 import os
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from io import StringIO
 
 import pandas as pd
 import sqlalchemy as sa
@@ -21,7 +23,7 @@ from etl import (
     write_migration,
     write_transaction,
 )
-from validation import mapped_data
+from validation import mapped_data, safe_csv_cell
 
 
 @dataclass(frozen=True)
@@ -160,6 +162,7 @@ def _insert_once(connection, table, values) -> None:
 class ImportStore:
     def __init__(self, url: URL, table: str, *, initialize: bool, allow_schema_changes: bool):
         self.url = url
+        self.table = table
         self.allow_schema_changes = allow_schema_changes
         if initialize:
             initialize_catalog(url)
@@ -194,21 +197,47 @@ class ImportStore:
         statement = sa.select(self.jobs).where(self.jobs.c.target == self.target, self.jobs.c.id == import_id)
         return connection.execute(statement.with_for_update() if lock else statement).mappings().one_or_none()
 
-    def history(self, actor: Actor, *, pending: bool = False, page: int = 1, page_size: int = 25):
-        if pending:
-            actor.require("reviewer")
+    def _history_query(self, actor: Actor, status: str | None):
         statement = sa.select(self.jobs).where(self.jobs.c.target == self.target)
         if "reviewer" not in actor.roles:
             actor.require("operator")
             statement = statement.where(self.jobs.c.submitted_by == actor.subject)
+        if status is not None:
+            statement = statement.where(self.jobs.c.status == status)
+        return statement
+
+    def history(self, actor: Actor, *, pending: bool = False, status: str | None = None, page: int = 1, page_size: int = 25):
         if pending:
-            statement = statement.where(self.jobs.c.status == "pending")
+            actor.require("reviewer")
+            status = "pending"
             order = self.jobs.c.submitted_at.asc()
         else:
             order = self.jobs.c.submitted_at.desc()
+        statement = self._history_query(actor, status)
         with database_connection(self.url) as connection:
             statement = statement.order_by(order, self.jobs.c.id).offset((page - 1) * page_size).limit(page_size)
             return connection.execute(statement).mappings().all()
+
+    def audit_csv(self, actor: Actor, status: str | None = None) -> bytes:
+        fields = {
+            "id": "Import ID", "filename": "Source", "worksheet": "Worksheet", "status": "Status",
+            "row_count": "Rows", "inserted": "Inserted", "updated": "Updated", "unchanged": "Unchanged",
+            "submitted_by": "Submitted by", "submitted_at": "Submitted at (UTC)",
+            "approved_by": "Approved by", "approved_at": "Approved at (UTC)",
+            "executed_by": "Executed by", "executed_at": "Executed at (UTC)",
+        }
+        columns = [self.jobs.c[field] for field in fields]
+        statement = self._history_query(actor, status).with_only_columns(*columns).order_by(
+            self.jobs.c.submitted_at.desc(), self.jobs.c.id,
+        ).execution_options(yield_per=250)
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["Schema", "Destination", *fields.values()])
+        destination = [safe_csv_cell(self.jobs.schema), safe_csv_cell(self.table)]
+        with database_connection(self.url) as connection, connection.execute(statement) as result:
+            for row in result:
+                writer.writerow([*destination, *(safe_csv_cell(value) for value in row)])
+        return output.getvalue().encode("utf-8-sig")
 
     def receipt(self, actor: Actor, draft: Draft):
         actor.require("operator")

@@ -49,8 +49,23 @@ jobs:
       - run: docker build -t enola-etl:ci .
       - name: Start the image and check health
         run: |
-          docker run --detach --name enola-ci --publish 127.0.0.1:8501:8501 \
-            --mount type=volume,source=enola-ci-data,target=/data enola-etl:ci
+          cat > "$RUNNER_TEMP/enola-secrets.toml" <<'TOML'
+          [auth]
+          client_id = "test-client"
+          client_secret = "test-only"
+          cookie_secret = "test-only"
+          redirect_uri = "https://enola-ci.onrender.com/oauth2callback"
+          server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+          [enola_roles]
+          TOML
+          sudo chgrp 1000 "$RUNNER_TEMP/enola-secrets.toml"
+          chmod 0640 "$RUNNER_TEMP/enola-secrets.toml"
+          docker run --detach --name enola-ci --publish 127.0.0.1:8501:10000 \
+            --mount type=volume,source=enola-ci-data,target=/data \
+            --mount type=bind,source="$RUNNER_TEMP/enola-secrets.toml",target=/etc/secrets/enola-secrets.toml,readonly \
+            -e PORT=10000 -e RENDER_EXTERNAL_HOSTNAME=enola-ci.onrender.com -e ENOLA_INIT_METADATA=1 \
+            -e ENOLA_DATABASE_URL=sqlite:////data/ci.db -e ENOLA_TARGET_TABLE=inventory \
+            -e ENOLA_ALLOW_SCHEMA_CHANGES=1 enola-etl:ci
           curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 1 \
             http://127.0.0.1:8501/_stcore/health
-          docker exec -e ENOLA_DATABASE_URL=sqlite:////data/ci.db enola-ci python -m imports
+          docker exec enola-ci python -m hosting --check
